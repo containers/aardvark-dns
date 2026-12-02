@@ -32,6 +32,16 @@ $ sudo dnf install aardvark-dns
 Aardvark-dns and Aardvark-dns as rpms which would override the versions provided by
 the official packages.
 
+## openSUSE Users
+Aardvark-dns is available as an official openSUSE package on Tumbleweed and
+Leap 16. Installing the podman package will automatically install Aardvark-dns
+along with Netavark. If Aardvark-dns isn't present on your system, install it
+using:
+
+```console
+$ sudo zypper install aardvark-dns
+```
+
 ## Distro Packagers
 
 The Fedora packaging sources for Aardvark-dns are available at the [Aardvark-dns
