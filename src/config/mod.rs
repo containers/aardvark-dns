@@ -2,7 +2,7 @@ use crate::backend::DNSBackend;
 use crate::error::{AardvarkError, AardvarkResult};
 use log::error;
 use std::collections::HashMap;
-use std::fs::{metadata, read_dir, read_to_string};
+use std::fs::{read_dir, read_to_string};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::vec::Vec;
 pub mod constants;
@@ -28,12 +28,6 @@ pub fn parse_configs(
     HashMap<String, Vec<Ipv4Addr>>,
     HashMap<String, Vec<Ipv6Addr>>,
 )> {
-    if !metadata(dir)?.is_dir() {
-        return Err(AardvarkError::msg(format!(
-            "config directory {dir} must exist and be a directory"
-        )));
-    }
-
     let mut network_membership: HashMap<String, Vec<String>> = HashMap::new();
     let mut container_ips: HashMap<String, Vec<IpAddr>> = HashMap::new();
     let mut reverse: HashMap<String, HashMap<IpAddr, Vec<String>>> = HashMap::new();
@@ -47,7 +41,15 @@ pub fn parse_configs(
     // Enumerate all files in the directory, read them in one by one.
     // Steadily build a map of what container has what IPs and what
     // container is in what networks.
-    let configs = read_dir(dir)?;
+    let configs = match read_dir(dir) {
+        Ok(dir) => dir,
+        Err(e) => {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                return Err(AardvarkError::ConfigNotFound(dir.to_string()));
+            }
+            return Err(e.into());
+        }
+    };
     for config in configs {
         // Each entry is a result. Interpret Err to mean the config was removed
         // while we were working; warn only, don't error.
