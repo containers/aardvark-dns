@@ -9,6 +9,7 @@ pub enum AardvarkError {
     Chain(String, Box<Self>),
     List(AardvarkErrorList),
     AddrParseError(std::net::AddrParseError),
+    ConfigNotFound(String),
 }
 
 impl AardvarkError {
@@ -60,6 +61,9 @@ impl fmt::Display for AardvarkError {
             Self::Chain(s, e) => write!(f, "{s}: {e}"),
             Self::IOError(e) => write!(f, "IO error: {e}"),
             Self::AddrParseError(e) => write!(f, "parse address: {e}"),
+            Self::ConfigNotFound(dir) => {
+                write!(f, "config directory {dir} must exist and be a directory")
+            }
             Self::List(list) => {
                 // some extra code to only add \n when it contains multiple errors
                 let mut iter = list.0.iter();
