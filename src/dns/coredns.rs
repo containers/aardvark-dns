@@ -189,7 +189,7 @@ impl CoreDns {
                 }
                 // No match found, forwarding below.
             }
-            RecordType::A | RecordType::AAAA => {
+            RecordType::A | RecordType::AAAA | RecordType::MX => {
                 if let Some(msg) = reply_ip(
                     &request_name_string,
                     &request_name,
@@ -204,8 +204,6 @@ impl CoreDns {
                 }
                 // No match found, forwarding below.
             }
-
-            // TODO: handle MX here like docker does
 
             // We do not handle this request type so do nothing,
             // we forward the request to upstream resolvers below.
@@ -490,5 +488,7 @@ fn reply_ip<'a>(
     }
     // Successful backend.lookup above means the name exists. Returning Some
     // with no answers for this type is NOERROR/NODATA (e.g. AAAA on IPv4-only).
+    // Note this function is also called for MX records where we want to return
+    // an empty response to have an implicit MX record per RFC 5321 Section-5.1.
     Some(req)
 }

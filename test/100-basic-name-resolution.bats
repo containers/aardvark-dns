@@ -255,6 +255,12 @@ function teardown() {
 	assert "$output" =~ "status: NOERROR" "AAAA for ipv4-only name must be NOERROR/NODATA"
 	assert "$output" =~ "ANSWER: 0" "AAAA answer section must be empty"
 	assert "$output" !~ "status: NXDOMAIN"
+
+	# check for empty MX record as well
+	run_in_container_netns "$a1_pid" "dig" "aone" "@$gw" "MX"
+	assert "$output" =~ "status: NOERROR" "MX for ipv4 name must be NOERROR/NODATA"
+	assert "$output" =~ "ANSWER: 0" "MX answer section must be empty"
+	assert "$output" !~ "status: NXDOMAIN"
 }
 
 # Internal network, meaning no DNS servers.
