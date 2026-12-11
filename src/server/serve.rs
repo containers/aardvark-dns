@@ -110,8 +110,8 @@ pub async fn serve(
                 )
                 .await
                 {
-                    // do not exit here, we just keep running even if something failed
                     error!("{e}");
+                    exit(config_path, &mut handles_v4, &mut handles_v6).await;
                 };
             }
             // Block until resolv.conf is changed, monitored via inotify. Then reload nameservers
@@ -304,18 +304,7 @@ async fn read_config_and_spawn(
     // kill server if listen_ip's are empty
     if listen_ip_v4.is_empty() && listen_ip_v6.is_empty() {
         info!("No configuration found stopping the sever");
-
-        let path = Path::new(config_path).join(AARDVARK_PID_FILE);
-        if let Err(err) = fs::remove_file(path) {
-            error!("failed to remove the pid file: {}", err);
-            process::exit(1);
-        }
-
-        // Gracefully stop all server threads first.
-        stop_threads(handles_v4, None).await;
-        stop_threads(handles_v6, None).await;
-
-        process::exit(0);
+        exit(config_path, handles_v4, handles_v6).await; // will never return
     }
 
     let mut errors = AardvarkErrorList::new();
@@ -369,6 +358,24 @@ async fn read_config_and_spawn(
     }
 
     Err(AardvarkError::List(errors))
+}
+
+async fn exit(
+    config_path: &str,
+    handles_v4: &mut ThreadHandleMap<Ipv4Addr>,
+    handles_v6: &mut ThreadHandleMap<Ipv6Addr>,
+) {
+    let path = Path::new(config_path).join(AARDVARK_PID_FILE);
+    if let Err(err) = fs::remove_file(path) {
+        error!("failed to remove the pid file: {}", err);
+        process::exit(1);
+    }
+
+    // Gracefully stop all server threads first.
+    stop_threads(handles_v4, None).await;
+    stop_threads(handles_v6, None).await;
+
+    process::exit(0);
 }
 
 // creates new session and put /dev/null on the stdio streams
