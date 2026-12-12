@@ -28,7 +28,7 @@ log = "0.4.35"
 hickory-proto = { version = "0.26.4" }
 hickory-net = { version = "0.26.4", features = ["tokio"] }
 futures-util = { version = "0.3.34", default-features = false }
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "net", "signal"] }
 nix = { version = "0.32.0", features = ["fs", "signal", "net"] }
 libc = "0.2.191"
 arc-swap = "1.9.5"
