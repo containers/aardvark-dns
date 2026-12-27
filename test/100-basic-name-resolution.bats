@@ -398,6 +398,51 @@ function teardown() {
 	assert "$output" == "192.168.100.2" "should resolve using second DNS server after resolv.conf change"
 }
 
+@test "nameservers updated when resolv.conf is replaced" {
+	setup_dnsmasq
+
+	# Set up second dnsmasq server with different IP
+	run_in_host_netns dnsmasq --conf-file=/dev/null --pid-file="$AARDVARK_TMPDIR/dnsmasq_second.pid" \
+		--except-interface=lo --listen-address=127.1.1.2 --bind-interfaces \
+		--address=/second-server.test/192.168.100.2 --no-resolv --no-hosts
+	HELPER_PID=$(cat $AARDVARK_TMPDIR/dnsmasq_second.pid)
+
+	# A rename over a bind mounted file would drop the mount, so mount all of /etc instead
+	cp -r /etc "$AARDVARK_TMPDIR/etc"
+	rm -f "$AARDVARK_TMPDIR/etc/resolv.conf"
+	echo "nameserver 127.0.0.1" >"$AARDVARK_TMPDIR/etc/resolv.conf"
+	run_in_host_netns mount --bind "$AARDVARK_TMPDIR/etc" /etc
+
+	subnet_a=$(random_subnet 5)
+	create_config network_name="podman1" container_id=$(random_string 64) container_name="aone" subnet="$subnet_a"
+	config_a1=$config
+	gw=$(echo "$config_a1" | jq -r .network_info.podman1.subnets[0].gateway)
+	create_container "$config_a1"
+	a1_pid=$CONTAINER_NS_PID
+
+	# Resolve using the first DNS server
+	run_in_container_netns "$a1_pid" "dig" "+short" "testname" "@$gw"
+	assert "$output" == "198.51.100.1" "should resolve using first DNS server"
+
+	# Replace the file more than once, each time the other server must be used
+	for server in "127.1.1.2 second-server.test 192.168.100.2" "127.0.0.1 testname 198.51.100.1" "127.1.1.2 second-server.test 192.168.100.2"; do
+		read -r nameserver name ip <<<"$server"
+		echo "nameserver $nameserver" >"$AARDVARK_TMPDIR/etc/resolv.conf.new"
+		mv "$AARDVARK_TMPDIR/etc/resolv.conf.new" "$AARDVARK_TMPDIR/etc/resolv.conf"
+
+		retries=20
+		while [[ $retries -gt 0 ]]; do
+			run_in_container_netns "$a1_pid" "dig" "+short" "$name" "@$gw"
+			if [[ "$output" == "$ip" ]]; then
+				break
+			fi
+			sleep 0.5
+			retries=$((retries -1))
+		done
+		assert "$output" == "$ip" "should use $nameserver after resolv.conf was replaced"
+	done
+}
+
 @test "check for incorrect tcp packet" {
 	setup_dnsmasq
 

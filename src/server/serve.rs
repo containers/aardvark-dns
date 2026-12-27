@@ -99,6 +99,9 @@ pub async fn serve(
             // Block until we receive a SIGHUP.
             _= signals.recv()=>{
                 debug!("Received SIGHUP");
+                if let Some(stream) = &event_stream {
+                    watch_resolv_conf(stream);
+                }
                 if let Err(e) = read_config_and_spawn(
                     config_path,
                     port,
@@ -116,6 +119,11 @@ pub async fn serve(
             }
             // Block until resolv.conf is changed, monitored via inotify. Then reload nameservers
             _ = event_stream.as_mut().unwrap().next(), if event_stream.is_some() => {
+                // A watch belongs to the file and not to its path. When the file was replaced by a
+                // rename the watch is gone, so set it again and do that before reading the new file.
+                if let Some(stream) = &event_stream {
+                    watch_resolv_conf(stream);
+                }
                 let upstream_resolvers = match get_upstream_resolvers() {
                     Ok(ns) => ns,
                     Err(err) => {
@@ -411,17 +419,28 @@ fn get_inotify_event_stream() -> Option<EventStream<[u8; 1024]>> {
         }
     };
 
-    match inotify
-        .watches()
-        .add(RESOLV_CONF, WatchMask::CLOSE_WRITE | WatchMask::MOVED_TO)
-    {
-        Ok(_) => match inotify.into_event_stream(buffer) {
-                Ok(stream) => return Some(stream),
-                Err(e) => error!("Failed to stream inotify events. Nameservers will not be updated on resolv.conf change: {e}"),
-            },
-        Err(e) => error!("Failed to add watch on {RESOLV_CONF}. Nameservers will not be updated on resolv.conf change: {e}"),
+    match inotify.into_event_stream(buffer) {
+        Ok(stream) => {
+            watch_resolv_conf(&stream);
+            Some(stream)
+        }
+        Err(e) => {
+            error!("Failed to stream inotify events. Nameservers will not be updated on resolv.conf change: {e}");
+            None
+        }
     }
-    None
+}
+
+// Adding the watch again while the file is still the same does nothing.
+fn watch_resolv_conf(stream: &EventStream<[u8; 1024]>) {
+    // ATTRIB is sent when a rename or remove takes away the last link to the file, also when
+    // another process still has it open.
+    if let Err(e) = stream
+        .watches()
+        .add(RESOLV_CONF, WatchMask::CLOSE_WRITE | WatchMask::ATTRIB)
+    {
+        error!("Failed to add watch on {RESOLV_CONF}. Nameservers will not be updated on resolv.conf change: {e}");
+    }
 }
 
 fn parse_resolv_conf(content: &str) -> AardvarkResult<Vec<SocketAddr>> {
